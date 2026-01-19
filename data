@@ -1,0 +1,79 @@
+import eikon as ek
+import pandas as pd
+
+# 1. Authentification
+ek.set_app_key('b25e3f860c95453782d3eaf71b6ef5e5e6969d0a') # Remplacez par votre clé
+
+# --- DÉFINITION DES GROUPES D'INSTRUMENTS ---
+
+# Groupe A : Actifs financiers classiques (On veut le prix de clôture 'CLOSE')
+# Note : J'utilise GLD.P et USO.P. Si ça bloque, remplacez par 'XAU=' (Or Spot) et 'LCOc1' (Brent)
+list_market_prices = [
+    # FX Spot G10 (vs USD)
+    'EUR=', 'JPY=', 'GBP=', 'CHF=', 
+    'AUD=', 'NZD=', 'CAD=', 'NOK=', 'SEK=',
+    # ETFs
+    'GLD.P', 'USO.P'
+]
+
+# Groupe B : Taux Courts G10 (On veut la valeur faciale 'VALUE')
+# Ce sont les codes validés par votre test
+list_rates = [
+    'USDSOFR=',     # USA (SOFR)
+    'EUROSTR=',     # Eurozone (ESTR - Si erreur, tentez 'ESTRON=')
+    'SONIAOSR=',    # UK (SONIA)
+    'SARON.S',      # Suisse (SARON)
+    'JPYTONAR=TE',  # Japon (Validé)
+    'AUCASH=RBA',   # Australie (Validé)
+    'CAONON=',      # Canada (Validé)
+    'NZOCR=RBNZ',   # Nlle Zélande (Validé)
+    'NOINTR=NORG',  # Norvège (Validé)
+    'SWESTR='       # Suède (Validé)
+]
+
+print("1. Extraction des Prix de Marché (FX & ETF)...")
+try:
+    df_prices = ek.get_timeseries(
+        list_market_prices,
+        fields='CLOSE',
+        start_date='2025-01-01',
+        end_date='2026-01-19',
+        interval='daily'
+    )
+except Exception as e:
+    print(f"Erreur sur les prix : {e}")
+    df_prices = pd.DataFrame()
+
+print("2. Extraction des Taux d'intérêt...")
+try:
+    # Pour les indicateurs économiques/taux centraux, le champ est souvent 'VALUE'
+    df_rates = ek.get_timeseries(
+        list_rates,
+        fields='VALUE', 
+        start_date='2025-01-01',
+        end_date='2026-01-19',
+        interval='daily'
+    )
+except Exception as e:
+    print(f"Erreur sur les taux : {e}")
+    df_rates = pd.DataFrame()
+
+# 3. Fusion et Nettoyage
+print("3. Consolidation des données...")
+
+# Fusion sur l'index (les dates)
+df_final = pd.concat([df_prices, df_rates], axis=1)
+
+# Remplissage des "trous" (Forward Fill)
+# Si un taux est publié vendredi mais pas samedi, samedi prend la valeur de vendredi.
+df_final = df_final.ffill()
+
+# Suppression des lignes restant vides (ex: jours fériés communs)
+df_final.dropna(how='all', inplace=True)
+
+print("\n--- APERÇU DU DATASET FINAL ---")
+print(df_final.tail())
+
+# Export vers Excel pour analyse
+# df_final.to_excel("G10_Database_Final.xlsx")
+print("\nFichier prêt à l'emploi.")
